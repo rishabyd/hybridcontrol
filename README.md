@@ -64,10 +64,12 @@ Enables `nvidia-persistenced`, `nvidia-drm modeset=1`, and RTD3 runtime power ma
 
 ### 3. Reset
 
-Remove generated config files and state, then rebuild the initramfs:
+Remove generated config files, restore the original `nvidia-persistenced` enablement when recorded, and rebuild the initramfs:
 ```sh
 sudo hybridcontrol --reset
 ```
+
+Switch and reset preserve unrecognized legacy NVIDIA configuration files and report their paths. If the initramfs rebuild fails, fix the reported error and rerun the same command before rebooting. The changes on disk and the recovery state are retained so you can retry.
 
 ## Other options
 

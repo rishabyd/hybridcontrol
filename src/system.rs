@@ -66,6 +66,13 @@ impl CommandRunner for StdCommandRunner {
 /// Returns an [`io::Error`] if creating directories, writing, syncing,
 /// setting permissions, or renaming the temporary file fails.
 pub fn atomic_write(path: &Path, content: &str, mode: u32) -> io::Result<()> {
+    stage_write(path, content.as_bytes(), mode)?
+        .persist(path)
+        .map_err(|err| err.error)?;
+    Ok(())
+}
+
+pub(crate) fn stage_write(path: &Path, content: &[u8], mode: u32) -> io::Result<NamedTempFile> {
     let parent = path.parent().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -75,12 +82,11 @@ pub fn atomic_write(path: &Path, content: &str, mode: u32) -> io::Result<()> {
     fs::create_dir_all(parent)?;
 
     let mut temp = NamedTempFile::new_in(parent)?;
-    temp.write_all(content.as_bytes())?;
-    temp.as_file().sync_all()?;
+    temp.write_all(content)?;
     temp.as_file()
         .set_permissions(Permissions::from_mode(mode))?;
-    temp.persist(path).map_err(|err| err.error)?;
-    Ok(())
+    temp.as_file().sync_all()?;
+    Ok(temp)
 }
 
 /// Remove `path` if it exists. Returns `Ok(true)` if a file was removed.
@@ -115,6 +121,58 @@ fn format_command_failure(args: &[&str], output: &CommandOutput) -> String {
             output.status,
             details
         )
+    }
+}
+
+pub(crate) fn service_enabled(
+    service: &str,
+    runner: &dyn CommandRunner,
+    err: &mut dyn Write,
+) -> io::Result<Option<bool>> {
+    let args = [
+        "systemctl",
+        "show",
+        "--property=LoadState,UnitFileState",
+        service,
+    ];
+    let output = runner
+        .run(&args, true)
+        .map_err(|error| io::Error::other(format!("could not query {service}: {error}")))?;
+    if output.status != 0 {
+        return Err(io::Error::other(format_command_failure(&args, &output)));
+    }
+    let property = |name: &str| {
+        output.stdout.lines().find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            (key == name).then_some(value)
+        })
+    };
+    let load = property("LoadState");
+    let state = property("UnitFileState");
+    match (load, state) {
+        (Some("loaded"), Some("enabled")) => Ok(Some(true)),
+        (Some("loaded"), Some("disabled")) => Ok(Some(false)),
+        (Some("not-found" | "masked"), _)
+        | (
+            Some("loaded"),
+            Some(
+                "static" | "masked" | "masked-runtime" | "enabled-runtime" | "linked"
+                | "linked-runtime" | "alias" | "indirect" | "generated" | "transient",
+            ),
+        ) => {
+            let description = state
+                .filter(|value| !value.is_empty())
+                .or(load)
+                .unwrap_or_default();
+            let _ = writeln!(
+                err,
+                "WARNING: Leaving {service} alone (unit state: {description})"
+            );
+            Ok(None)
+        }
+        _ => Err(io::Error::other(format!(
+            "Could not determine enablement for {service} (load state: {load:?}, unit file state: {state:?})"
+        ))),
     }
 }
 

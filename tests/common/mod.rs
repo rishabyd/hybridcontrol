@@ -33,6 +33,13 @@ impl CommandRunner for FakeCommandRunner {
         self.calls
             .borrow_mut()
             .push(args.iter().map(|s| (*s).to_owned()).collect());
+        if args.starts_with(&["systemctl", "show"]) {
+            return Ok(CommandOutput {
+                status: 0,
+                stdout: "LoadState=loaded\nUnitFileState=disabled\n".to_owned(),
+                stderr: String::new(),
+            });
+        }
         Ok(CommandOutput {
             status: self.status,
             stdout: if capture_output {

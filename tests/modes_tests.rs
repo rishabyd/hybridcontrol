@@ -24,7 +24,7 @@ fn switch_integrated_writes_blacklist_and_udev() {
         SwitchOptions::default(),
         &paths,
         &runner,
-        &|_| false,
+        &|binary| binary == "mkinitcpio",
         &mut out,
         &mut err,
     )
@@ -62,7 +62,7 @@ fn switch_hybrid_enables_rtd3_by_default_and_autodetects_nvidia_current() {
         SwitchOptions::default(),
         &paths,
         &runner,
-        &|_| false,
+        &|binary| binary == "mkinitcpio",
         &mut out,
         &mut err,
     )
@@ -93,7 +93,7 @@ fn switch_hybrid_no_rtd3_skips_rtd3_and_pm_rule() {
         },
         &paths,
         &runner,
-        &|_| false,
+        &|binary| binary == "mkinitcpio",
         &mut out,
         &mut err,
     )
@@ -119,7 +119,7 @@ fn switch_back_from_integrated_uses_cached_slot() {
         SwitchOptions::default(),
         &paths,
         &runner,
-        &|_| false,
+        &|binary| binary == "mkinitcpio",
         &mut out,
         &mut err,
     )
@@ -133,7 +133,7 @@ fn switch_back_from_integrated_uses_cached_slot() {
         SwitchOptions::default(),
         &paths,
         &runner,
-        &|_| false,
+        &|binary| binary == "mkinitcpio",
         &mut out,
         &mut err,
     )
@@ -155,7 +155,7 @@ fn switch_refuses_non_hybrid_without_modifying_files() {
         SwitchOptions::default(),
         &paths,
         &runner,
-        &|_| false,
+        &|binary| binary == "mkinitcpio",
         &mut out,
         &mut err,
     );
@@ -182,13 +182,21 @@ fn reset_and_missing_state_delete_are_safe() {
         SwitchOptions::default(),
         &paths,
         &runner,
-        &|_| false,
+        &|binary| binary == "mkinitcpio",
         &mut out,
         &mut err,
     )
     .expect("switch integrated");
 
-    reset(&paths, &runner, &|_| false, false, &mut out, &mut err).expect("reset");
+    reset(
+        &paths,
+        &runner,
+        &|binary| binary == "mkinitcpio",
+        false,
+        &mut out,
+        &mut err,
+    )
+    .expect("reset");
     assert_eq!(get_current_mode(&paths), GraphicsMode::Hybrid);
     assert!(!paths.blacklist_path().exists());
     assert!(!paths.state_file_path().exists());
@@ -234,7 +242,7 @@ fn switch_rejects_both_modes_when_nvidia_driver_missing() {
             SwitchOptions::default(),
             &paths,
             &runner,
-            &|_| false,
+            &|binary| binary == "mkinitcpio",
             &mut out,
             &mut err,
         );
@@ -263,7 +271,7 @@ fn switch_hybrid_warns_and_assumes_nvidia_when_driver_status_unknown() {
         SwitchOptions::default(),
         &paths,
         &runner,
-        &|_| false,
+        &|binary| binary == "mkinitcpio",
         &mut out,
         &mut err,
     )

@@ -81,22 +81,25 @@ impl SystemPaths {
 
     #[must_use]
     pub fn blacklist_path(&self) -> PathBuf {
-        self.root.join("etc/modprobe.d/blacklist-nvidia.conf")
+        self.root
+            .join("etc/modprobe.d/hybridcontrol-blacklist.conf")
     }
 
     #[must_use]
     pub fn modeset_path(&self) -> PathBuf {
-        self.root.join("etc/modprobe.d/nvidia.conf")
+        self.root.join("etc/modprobe.d/hybridcontrol-nvidia.conf")
     }
 
     #[must_use]
     pub fn udev_integrated_path(&self) -> PathBuf {
-        self.root.join("etc/udev/rules.d/50-remove-nvidia.rules")
+        self.root
+            .join("etc/udev/rules.d/50-hybridcontrol-remove-nvidia.rules")
     }
 
     #[must_use]
     pub fn udev_pm_path(&self) -> PathBuf {
-        self.root.join("etc/udev/rules.d/80-nvidia-pm.rules")
+        self.root
+            .join("etc/udev/rules.d/80-hybridcontrol-nvidia-pm.rules")
     }
 
     #[must_use]
@@ -174,7 +177,7 @@ impl SystemPaths {
         self.root.join("etc/arch-release")
     }
 
-    /// Files removed during mode cleanup and reset.
+    /// Configuration destinations reserved for hybridcontrol.
     #[must_use]
     pub fn managed_files(&self) -> Vec<PathBuf> {
         vec![
@@ -182,8 +185,6 @@ impl SystemPaths {
             self.udev_integrated_path(),
             self.udev_pm_path(),
             self.modeset_path(),
-            self.legacy_udev_integrated_path(),
-            self.legacy_udev_pm_path(),
         ]
     }
 }
