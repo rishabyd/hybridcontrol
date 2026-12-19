@@ -71,7 +71,7 @@ jobs:
 
           file_out="$(file "$bin")"
           echo "$file_out"
-          if [[ "$file_out" != *"statically linked"* ]]; then
+          if [[ "$file_out" != *"statically linked"* && "$file_out" != *"static-pie linked"* ]]; then
             echo "ERROR: Expected a statically linked binary." >&2
             exit 1
           fi
