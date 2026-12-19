@@ -1,6 +1,6 @@
 [package]
 name = "hybridcontrol"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Wayland-only GPU mode switcher for hybrid Intel/AMD + NVIDIA Linux laptops"
 repository = "https://github.com/rishabyd/hybridcontrol"

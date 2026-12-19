@@ -44,7 +44,7 @@ fn removed_flags_and_nvidia_mode_are_rejected() {
 }
 
 #[test]
-fn version_flags_output_0_1_0() {
+fn version_flags_output_0_2_0() {
     for flag in ["-v", "-V", "--version"] {
         let tmp = TempDir::new().expect("tempdir");
         let paths = SystemPaths::new(tmp.path());
@@ -62,7 +62,7 @@ fn version_flags_output_0_1_0() {
             &mut err,
         );
         assert_eq!(code, ExitCode::SUCCESS);
-        assert_eq!(String::from_utf8_lossy(&out).trim(), "hybridcontrol 0.1.0");
+        assert_eq!(String::from_utf8_lossy(&out).trim(), "hybridcontrol 0.2.0");
     }
 }
 
