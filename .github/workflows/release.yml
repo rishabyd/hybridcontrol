@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-unknown-linux-musl
+  ASSET_NAME: hybridcontrol-x86_64-unknown-linux-musl
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-unknown-linux-musl
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Validate tag matches Cargo.toml version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [[ ! "$TAG" =~ $semver_re ]]; then
+            echo "ERROR: Tag '$TAG' is not valid SemVer (expected vX.Y.Z or vX.Y.Z-prerelease)." >&2
+            exit 1
+          fi
+
+          cargo_version="$(cargo metadata --no-deps --format-version=1 | jq -r '.packages[0].version')"
+          if [[ "v${cargo_version}" != "$TAG" ]]; then
+            echo "ERROR: Tag '$TAG' does not match Cargo.toml version 'v${cargo_version}'." >&2
+            exit 1
+          fi
+
+          is_prerelease="false"
+          if [[ "$TAG" == *-* ]]; then
+            is_prerelease="true"
+          fi
+
+          echo "CARGO_VERSION=${cargo_version}" >> "$GITHUB_ENV"
+          echo "IS_PRERELEASE=${is_prerelease}" >> "$GITHUB_ENV"
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Build static musl binary
+        run: cargo build --release --locked --target "$TARGET"
+
+      - name: Verify static linking and binary version
+        run: |
+          set -euo pipefail
+          bin="target/${TARGET}/release/hybridcontrol"
+
+          file_out="$(file "$bin")"
+          echo "$file_out"
+          if [[ "$file_out" != *"statically linked"* ]]; then
+            echo "ERROR: Expected a statically linked binary." >&2
+            exit 1
+          fi
+
+          got_version="$("$bin" -v)"
+          expected_version="hybridcontrol ${CARGO_VERSION}"
+          if [[ "$got_version" != "$expected_version" ]]; then
+            echo "ERROR: Binary reported '$got_version', expected '$expected_version'." >&2
+            exit 1
+          fi
+
+      - name: Package tarball and SHA256 checksum
+        run: |
+          set -euo pipefail
+          stage="dist/stage"
+          mkdir -p "$stage"
+          cp "target/${TARGET}/release/hybridcontrol" "$stage/hybridcontrol"
+          cp LICENSE README.md "$stage/"
+          chmod 755 "$stage/hybridcontrol"
+
+          tar -czf "dist/${ASSET_NAME}.tar.gz" -C "$stage" hybridcontrol LICENSE README.md
+          (
+            cd dist
+            sha256sum "${ASSET_NAME}.tar.gz" > "${ASSET_NAME}.tar.gz.sha256"
+            sha256sum -c "${ASSET_NAME}.tar.gz.sha256"
+          )
+
+      - name: Publish GitHub Release
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          args=(
+            "$TAG"
+            "dist/${ASSET_NAME}.tar.gz"
+            "dist/${ASSET_NAME}.tar.gz.sha256"
+            --title "$TAG"
+            --verify-tag
+            --generate-notes
+          )
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "${args[@]}"

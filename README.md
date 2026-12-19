@@ -2,11 +2,32 @@
 
 Wayland-only GPU mode switcher for hybrid Linux laptops (Intel/AMD iGPU + NVIDIA dGPU). Requires an installed NVIDIA kernel driver (`nvidia`, `nvidia-open`, or `nvidia-current`); single-GPU and `nouveau`/`nova`-only systems are rejected.
 
-## Build
+## Install / Update
+
+Download the prebuilt static `x86_64-unknown-linux-musl` binary from GitHub Releases (re-run the same command to update):
+
+```sh
+(cd /tmp && \
+  curl -fsSLO https://github.com/rishabyd/hybridcontrol/releases/latest/download/hybridcontrol-x86_64-unknown-linux-musl.tar.gz && \
+  curl -fsSLO https://github.com/rishabyd/hybridcontrol/releases/latest/download/hybridcontrol-x86_64-unknown-linux-musl.tar.gz.sha256 && \
+  sha256sum -c hybridcontrol-x86_64-unknown-linux-musl.tar.gz.sha256 && \
+  tar -xzf hybridcontrol-x86_64-unknown-linux-musl.tar.gz && \
+  sudo install -m 755 hybridcontrol /usr/local/bin/hybridcontrol && \
+  rm -f hybridcontrol-x86_64-unknown-linux-musl.tar.gz* hybridcontrol LICENSE README.md)
+```
+
+Or build from source:
 
 ```sh
 cargo build --release
 sudo install -m 755 target/release/hybridcontrol /usr/local/bin/hybridcontrol
+```
+
+To uninstall:
+
+```sh
+sudo hybridcontrol --reset
+sudo rm /usr/local/bin/hybridcontrol
 ```
 
 ## Usage
