@@ -17,6 +17,24 @@ pub enum GraphicsMode {
     Hybrid,
 }
 
+/// Installed NVIDIA kernel module variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NvidiaModule {
+    Nvidia,
+    NvidiaCurrent,
+}
+
+impl NvidiaModule {
+    /// Base modprobe module name (without `-drm`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Nvidia => "nvidia",
+            Self::NvidiaCurrent => "nvidia-current",
+        }
+    }
+}
+
 impl GraphicsMode {
     /// Return the canonical CLI string for this mode.
     #[must_use]
@@ -238,12 +256,8 @@ ACTION==\"unbind\", SUBSYSTEM==\"pci\", ATTR{vendor}==\"0x10de\", ATTR{class}==\
 
 /// Render the modprobe configuration enabling NVIDIA KMS modesetting.
 #[must_use]
-pub fn render_modeset_config(use_nvidia_current: bool, enable_rtd3: bool) -> String {
-    let module = if use_nvidia_current {
-        "nvidia-current"
-    } else {
-        "nvidia"
-    };
+pub fn render_modeset_config(module: NvidiaModule, enable_rtd3: bool) -> String {
+    let module = module.as_str();
     let drm_module = format!("{module}-drm");
 
     let mut lines = vec![

@@ -7,13 +7,13 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::config::{
-    BLACKLIST_CONTENT, GraphicsMode, SystemPaths, UDEV_INTEGRATED, UDEV_PM_CONTENT,
+    BLACKLIST_CONTENT, GraphicsMode, NvidiaModule, SystemPaths, UDEV_INTEGRATED, UDEV_PM_CONTENT,
     render_modeset_config,
 };
 use crate::gpu::{HybridGpuConfig, HybridGpuError, is_valid_pci_slot, require_hybrid_gpus};
 use crate::system::{
-    CommandRunner, atomic_write, detect_use_nvidia_current, rebuild_initramfs, remove_file,
-    set_service_enabled,
+    CommandRunner, NvidiaDriverStatus, atomic_write, detect_nvidia_driver, rebuild_initramfs,
+    remove_file, set_service_enabled,
 };
 
 pub const NVIDIA_PERSISTENCED_SERVICE: &str = "nvidia-persistenced.service";
@@ -23,6 +23,11 @@ pub const NVIDIA_PERSISTENCED_SERVICE: &str = "nvidia-persistenced.service";
 pub enum ModeError {
     #[error(transparent)]
     Gpu(#[from] HybridGpuError),
+    #[error(
+        "Please install an official NVIDIA driver to continue.\n\
+         Supported drivers: nvidia, nvidia-open, or nvidia-current."
+    )]
+    MissingNvidiaDriver,
     #[error("{0}")]
     State(String),
     #[error("I/O error: {0}")]
@@ -164,6 +169,17 @@ pub fn switch_mode(
 ) -> Result<HybridGpuConfig, ModeError> {
     let cached_slot = cached_dgpu_slot(paths, err);
     let gpu_config = require_hybrid_gpus(paths, cached_slot.as_deref())?;
+    let module = match detect_nvidia_driver(paths) {
+        NvidiaDriverStatus::Installed(module) => module,
+        NvidiaDriverStatus::Missing => return Err(ModeError::MissingNvidiaDriver),
+        NvidiaDriverStatus::Unknown => {
+            let _ = writeln!(
+                err,
+                "WARNING: Could not verify the installed NVIDIA driver; assuming `nvidia`."
+            );
+            NvidiaModule::Nvidia
+        }
+    };
 
     let _ = writeln!(out, "Switching to {mode} mode");
     match mode {
@@ -202,8 +218,7 @@ pub fn switch_mode(
                 out,
                 err,
             );
-            let use_nvidia_current = detect_use_nvidia_current(paths);
-            let modeset = render_modeset_config(use_nvidia_current, options.rtd3);
+            let modeset = render_modeset_config(module, options.rtd3);
             atomic_write(&paths.modeset_path(), &modeset, 0o644)?;
             if options.rtd3 {
                 atomic_write(&paths.udev_pm_path(), UDEV_PM_CONTENT, 0o644)?;

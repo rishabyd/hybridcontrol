@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 
 use tempfile::NamedTempFile;
 
-use crate::config::SystemPaths;
+use crate::config::{NvidiaModule, SystemPaths};
 
 /// Captured result of running an external command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,9 +150,17 @@ pub fn set_service_enabled(
     }
 }
 
-/// Parse a kernel `modules.dep` file to check whether `nvidia-current` is installed.
+/// Result of inspecting the running kernel's `modules.dep` for an NVIDIA driver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NvidiaDriverStatus {
+    Installed(NvidiaModule),
+    Missing,
+    Unknown,
+}
+
+/// Parse a kernel `modules.dep` file to detect which NVIDIA kernel module is installed.
 #[must_use]
-pub fn modules_dep_uses_nvidia_current(content: &str) -> Option<bool> {
+pub fn parse_nvidia_module_from_modules_dep(content: &str) -> NvidiaDriverStatus {
     let mut found_nvidia = false;
     for line in content.lines() {
         let Some((module_path, _)) = line.split_once(':') else {
@@ -161,37 +169,49 @@ pub fn modules_dep_uses_nvidia_current(content: &str) -> Option<bool> {
         let module_path = module_path.trim();
         let file_name = module_path.rsplit('/').next().unwrap_or(module_path);
         if file_name.starts_with("nvidia-current.ko") {
-            return Some(true);
+            return NvidiaDriverStatus::Installed(NvidiaModule::NvidiaCurrent);
         }
         if file_name.starts_with("nvidia.ko") {
             found_nvidia = true;
         }
     }
-    found_nvidia.then_some(false)
+    if found_nvidia {
+        NvidiaDriverStatus::Installed(NvidiaModule::Nvidia)
+    } else {
+        NvidiaDriverStatus::Missing
+    }
 }
 
-/// Detect whether the running kernel uses `nvidia-current` instead of `nvidia`.
+/// Detect whether an NVIDIA kernel driver is installed for the running kernel.
 #[must_use]
-pub fn detect_use_nvidia_current(paths: &SystemPaths) -> bool {
+pub fn detect_nvidia_driver(paths: &SystemPaths) -> NvidiaDriverStatus {
     let Ok(release) = fs::read_to_string(paths.kernel_osrelease()) else {
-        return false;
+        return NvidiaDriverStatus::Unknown;
     };
     let release = release.trim();
     if release.is_empty() || release.contains('/') {
-        return false;
+        return NvidiaDriverStatus::Unknown;
     }
 
+    let mut saw_dep_file = false;
     for base_dir in [paths.lib_modules_dir(), paths.usr_lib_modules_dir()] {
         let dep_path = base_dir.join(release).join("modules.dep");
         let Ok(content) = fs::read_to_string(dep_path) else {
             continue;
         };
-        if let Some(use_current) = modules_dep_uses_nvidia_current(&content) {
-            return use_current;
+        saw_dep_file = true;
+        if let NvidiaDriverStatus::Installed(module) =
+            parse_nvidia_module_from_modules_dep(&content)
+        {
+            return NvidiaDriverStatus::Installed(module);
         }
     }
 
-    false
+    if saw_dep_file {
+        NvidiaDriverStatus::Missing
+    } else {
+        NvidiaDriverStatus::Unknown
+    }
 }
 
 /// Detect the initramfs rebuild command for the target distribution.

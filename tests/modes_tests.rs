@@ -46,12 +46,7 @@ fn switch_hybrid_enables_rtd3_by_default_and_autodetects_nvidia_current() {
     let paths = SystemPaths::new(tmp.path());
     setup_hybrid_machine(&paths);
 
-    let osrelease = paths.kernel_osrelease();
-    fs::create_dir_all(osrelease.parent().expect("proc parent")).expect("mkdir proc");
-    fs::write(&osrelease, "6.12.0-debian\n").expect("write osrelease");
-
-    let dep_path = paths.lib_modules_dir().join("6.12.0-debian/modules.dep");
-    fs::create_dir_all(dep_path.parent().expect("modules parent")).expect("mkdir modules");
+    let dep_path = paths.lib_modules_dir().join("6.12.0-test/modules.dep");
     fs::write(
         &dep_path,
         "updates/dkms/nvidia-current.ko.xz:\nupdates/dkms/nvidia-current-drm.ko.xz:\n",
@@ -215,4 +210,69 @@ fn load_state_ignores_legacy_mode_field() {
 
     let state = load_state(&paths).expect("load state").expect("some state");
     assert_eq!(state.nvidia_gpu_pci_slot.as_deref(), Some("0000:01:00.0"));
+}
+
+#[test]
+fn switch_rejects_both_modes_when_nvidia_driver_missing() {
+    let tmp = TempDir::new().expect("tempdir");
+    let paths = SystemPaths::new(tmp.path());
+    setup_hybrid_machine(&paths);
+    let dep_path = paths.lib_modules_dir().join("6.12.0-test/modules.dep");
+    fs::write(
+        &dep_path,
+        "kernel/drivers/gpu/drm/nouveau/nouveau.ko.zst:\n",
+    )
+    .expect("write nouveau modules.dep");
+
+    let runner = FakeCommandRunner::default();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    for mode in [GraphicsMode::Integrated, GraphicsMode::Hybrid] {
+        let result = switch_mode(
+            mode,
+            SwitchOptions::default(),
+            &paths,
+            &runner,
+            &|_| false,
+            &mut out,
+            &mut err,
+        );
+        assert!(matches!(result, Err(ModeError::MissingNvidiaDriver)));
+    }
+
+    assert!(!paths.blacklist_path().exists());
+    assert!(!paths.modeset_path().exists());
+    assert!(!paths.state_file_path().exists());
+    assert!(runner.calls.borrow().is_empty());
+}
+
+#[test]
+fn switch_hybrid_warns_and_assumes_nvidia_when_driver_status_unknown() {
+    let tmp = TempDir::new().expect("tempdir");
+    let paths = SystemPaths::new(tmp.path());
+    setup_hybrid_machine(&paths);
+    fs::remove_file(paths.kernel_osrelease()).expect("remove osrelease");
+
+    let runner = FakeCommandRunner::default();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    switch_mode(
+        GraphicsMode::Hybrid,
+        SwitchOptions::default(),
+        &paths,
+        &runner,
+        &|_| false,
+        &mut out,
+        &mut err,
+    )
+    .expect("switch hybrid with unknown driver status");
+
+    assert!(
+        String::from_utf8_lossy(&err)
+            .contains("WARNING: Could not verify the installed NVIDIA driver")
+    );
+    let modeset = fs::read_to_string(paths.modeset_path()).expect("read modeset");
+    assert!(modeset.contains("options nvidia-drm modeset=1"));
 }

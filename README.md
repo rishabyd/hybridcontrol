@@ -1,6 +1,6 @@
 # hybridcontrol
 
-Wayland-only GPU mode switcher for hybrid Linux laptops (Intel/AMD iGPU + NVIDIA dGPU). Single-GPU systems are rejected.
+Wayland-only GPU mode switcher for hybrid Linux laptops (Intel/AMD iGPU + NVIDIA dGPU). Requires an installed NVIDIA kernel driver (`nvidia`, `nvidia-open`, or `nvidia-current`); single-GPU and `nouveau`/`nova`-only systems are rejected.
 
 ## Build
 
@@ -31,12 +31,15 @@ Disables `nvidia-persistenced`, blacklists `nvidia`/`nouveau`/`nova`, and remove
 ```sh
 sudo hybridcontrol -s hybrid
 ```
-Enables `nvidia-persistenced`, `nvidia-drm modeset=1`, and RTD3 runtime power management (`NVreg_DynamicPowerManagement=0x02`) by default. Pass `--no-rtd3` if your laptop has RTD3 issues:
-```sh
-sudo hybridcontrol -s hybrid --no-rtd3
-```
+Enables `nvidia-persistenced`, `nvidia-drm modeset=1`, and RTD3 runtime power management (`NVreg_DynamicPowerManagement=0x02`) by default.
 
-`nvidia-current` vs `nvidia` kernel module names are auto-detected from `modules.dep`.
+> [!NOTE]
+> If default `hybrid` mode causes issues related to RTD3, try disabling it:
+> ```sh
+> sudo hybridcontrol -s hybrid --no-rtd3
+> ```
+
+`nvidia-current` vs `nvidia` kernel module names (and driver presence) are checked automatically from `modules.dep`.
 
 ### 3. Reset
 

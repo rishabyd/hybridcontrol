@@ -63,4 +63,10 @@ pub fn setup_hybrid_machine(paths: &SystemPaths) {
     let arch = paths.arch_release();
     fs::create_dir_all(arch.parent().expect("arch parent")).expect("create etc");
     fs::write(arch, "").expect("create arch-release");
+    let osrelease = paths.kernel_osrelease();
+    fs::create_dir_all(osrelease.parent().expect("proc parent")).expect("create proc");
+    fs::write(osrelease, "6.12.0-test\n").expect("create osrelease");
+    let dep_path = paths.lib_modules_dir().join("6.12.0-test/modules.dep");
+    fs::create_dir_all(dep_path.parent().expect("modules parent")).expect("create modules");
+    fs::write(dep_path, "updates/nvidia.ko.zst:\n").expect("create modules.dep");
 }

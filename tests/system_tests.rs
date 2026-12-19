@@ -4,10 +4,10 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 use common::FakeCommandRunner;
-use hybridcontrol::config::SystemPaths;
+use hybridcontrol::config::{NvidiaModule, SystemPaths};
 use hybridcontrol::system::{
-    atomic_write, detect_initramfs_command, detect_use_nvidia_current,
-    modules_dep_uses_nvidia_current, parse_effective_uid, rebuild_initramfs, remove_file,
+    NvidiaDriverStatus, atomic_write, detect_initramfs_command, detect_nvidia_driver,
+    parse_effective_uid, parse_nvidia_module_from_modules_dep, rebuild_initramfs, remove_file,
     set_service_enabled,
 };
 use tempfile::TempDir;
@@ -161,42 +161,56 @@ fn parse_effective_uid_reads_second_column() {
 }
 
 #[test]
-fn modules_dep_detects_nvidia_module_variant() {
+fn modules_dep_detects_nvidia_driver_status() {
     assert_eq!(
-        modules_dep_uses_nvidia_current("updates/nvidia.ko.zst:\n"),
-        Some(false)
+        parse_nvidia_module_from_modules_dep("updates/nvidia.ko.zst:\n"),
+        NvidiaDriverStatus::Installed(NvidiaModule::Nvidia)
     );
     assert_eq!(
-        modules_dep_uses_nvidia_current("updates/dkms/nvidia-current.ko.xz:\n"),
-        Some(true)
+        parse_nvidia_module_from_modules_dep("updates/dkms/nvidia-current.ko.xz:\n"),
+        NvidiaDriverStatus::Installed(NvidiaModule::NvidiaCurrent)
     );
     assert_eq!(
-        modules_dep_uses_nvidia_current("updates/nvidia.ko:\nupdates/nvidia-current.ko:\n"),
-        Some(true)
+        parse_nvidia_module_from_modules_dep("updates/nvidia.ko:\nupdates/nvidia-current.ko:\n"),
+        NvidiaDriverStatus::Installed(NvidiaModule::NvidiaCurrent)
     );
     assert_eq!(
-        modules_dep_uses_nvidia_current("kernel/drivers/gpu/drm/nvidia-drm.ko.zst:\n"),
-        None
+        parse_nvidia_module_from_modules_dep(
+            "kernel/drivers/gpu/drm/nouveau/nouveau.ko.zst:\n\
+             kernel/drivers/gpu/drm/nvidia-drm.ko.zst:\n"
+        ),
+        NvidiaDriverStatus::Missing
     );
 }
 
 #[test]
-fn detect_use_nvidia_current_reads_usr_lib_modules_and_defaults_false() {
+fn detect_nvidia_driver_handles_missing_unknown_and_usr_lib_modules() {
     let tmp = TempDir::new().expect("tempdir");
     let paths = SystemPaths::new(tmp.path());
-    assert!(!detect_use_nvidia_current(&paths));
+    assert_eq!(detect_nvidia_driver(&paths), NvidiaDriverStatus::Unknown);
 
     let osrelease = paths.kernel_osrelease();
     fs::create_dir_all(osrelease.parent().expect("proc parent")).expect("mkdir proc");
     fs::write(&osrelease, "../escape\n").expect("write bad osrelease");
-    assert!(!detect_use_nvidia_current(&paths));
+    assert_eq!(detect_nvidia_driver(&paths), NvidiaDriverStatus::Unknown);
 
     fs::write(&osrelease, "6.12.0\n").expect("write osrelease");
     let dep_path = paths.usr_lib_modules_dir().join("6.12.0/modules.dep");
     fs::create_dir_all(dep_path.parent().expect("modules parent")).expect("mkdir modules");
-    fs::write(&dep_path, "updates/nvidia-current.ko:\n").expect("write modules.dep");
-    assert!(detect_use_nvidia_current(&paths));
 
-    fs::write(&dep_path, "updates/nvidia.ko.zst:\n").expect("write standard modules.dep");
-    assert!(!detect_use_nvidia_current(&paths));
+    fs::write(&dep_path, "kernel/drivers/gpu/drm/nouveau/nouveau.ko:\n")
+        .expect("write nouveau modules.dep");
+    assert_eq!(detect_nvidia_driver(&paths), NvidiaDriverStatus::Missing);
+
+    fs::write(&dep_path, "updates/nvidia-current.ko:\n").expect("write nvidia-current dep");
+    assert_eq!(
+        detect_nvidia_driver(&paths),
+        NvidiaDriverStatus::Installed(NvidiaModule::NvidiaCurrent)
+    );
+
+    fs::write(&dep_path, "updates/nvidia.ko.zst:\n").expect("write standard dep");
+    assert_eq!(
+        detect_nvidia_driver(&paths),
+        NvidiaDriverStatus::Installed(NvidiaModule::Nvidia)
+    );
 }
