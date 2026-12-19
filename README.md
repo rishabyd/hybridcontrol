@@ -1,94 +1,111 @@
 # hybridcontrol
 
-Wayland-only GPU mode switcher for hybrid Linux laptops (Intel/AMD iGPU + NVIDIA dGPU). Requires an installed NVIDIA kernel driver (`nvidia`, `nvidia-open`, or `nvidia-current`); single-GPU and `nouveau`/`nova`-only systems are rejected.
+Switch between integrated graphics and NVIDIA render offload on Wayland laptops with hybrid GPUs.
 
-## Install / Update
+## Requirements
 
-Download the prebuilt static `x86_64-unknown-linux-musl` binary from GitHub Releases (re-run the same command to update):
+- A Wayland desktop running on a systemd-based Linux distribution. The project targets Linux 6.x and newer.
+- An Intel or AMD integrated GPU paired with an NVIDIA discrete GPU.
+- An installed NVIDIA kernel driver from the `nvidia`, `nvidia-open`, or `nvidia-current` package family.
+
+Switching modes and resetting the configuration require root privileges. Queries and diagnostics run as a regular user.
+
+## Installation
+
+### Prebuilt release
+
+[GitHub Releases](https://github.com/rishabyd/hybridcontrol/releases/latest) provides a statically linked binary for x86-64 Linux. The following commands download the release into a private temporary directory, verify its SHA-256 checksum, and install it to `/usr/local/bin`. Use the same commands to update an existing installation.
 
 ```sh
-(cd /tmp && \
-  curl -fsSLO https://github.com/rishabyd/hybridcontrol/releases/latest/download/hybridcontrol-x86_64-unknown-linux-musl.tar.gz && \
-  curl -fsSLO https://github.com/rishabyd/hybridcontrol/releases/latest/download/hybridcontrol-x86_64-unknown-linux-musl.tar.gz.sha256 && \
-  sha256sum -c hybridcontrol-x86_64-unknown-linux-musl.tar.gz.sha256 && \
-  tar -xzf hybridcontrol-x86_64-unknown-linux-musl.tar.gz && \
-  sudo install -m 755 hybridcontrol /usr/local/bin/hybridcontrol && \
-  rm -f hybridcontrol-x86_64-unknown-linux-musl.tar.gz* hybridcontrol LICENSE README.md)
+(
+  set -eu
+  download_dir=$(mktemp -d /tmp/hybridcontrol.XXXXXXXX)
+  trap 'rm -rf -- "$download_dir"' EXIT
+  cd "$download_dir"
+
+  release_url=https://github.com/rishabyd/hybridcontrol/releases/latest/download
+  archive=hybridcontrol-x86_64-unknown-linux-musl.tar.gz
+
+  curl --fail --silent --show-error --location --remote-name-all \
+    "$release_url/$archive" "$release_url/$archive.sha256"
+  sha256sum --check "$archive.sha256"
+  tar -xzf "$archive" hybridcontrol
+  sudo install -m 0755 hybridcontrol /usr/local/bin/hybridcontrol
+)
 ```
 
-Or build from source:
+### Build from source
+
+With a current stable Rust toolchain, run these commands from the repository root.
 
 ```sh
-cargo build --release
-sudo install -m 755 target/release/hybridcontrol /usr/local/bin/hybridcontrol
-```
-
-To uninstall:
-
-```sh
-sudo hybridcontrol --reset
-sudo rm /usr/local/bin/hybridcontrol
+cargo build --release --locked
+sudo install -m 0755 target/release/hybridcontrol /usr/local/bin/hybridcontrol
 ```
 
 ## Usage
 
-### 1. Check current mode
+| Mode | Behavior |
+| --- | --- |
+| `integrated` | Uses the Intel or AMD GPU and removes the NVIDIA GPU from the PCI bus at boot. Display outputs wired to the NVIDIA GPU are unavailable in this mode. |
+| `hybrid` | Keeps both GPUs available for render offload. Enables NVIDIA runtime power management (RTD3) by default and leaves NVIDIA HDMI/DisplayPort audio and USB controller functions available. |
+
+To switch to integrated graphics, run the following command.
 
 ```sh
-hybridcontrol -q
+sudo hybridcontrol --switch integrated
 ```
 
-### 2. Switch modes
+To make the NVIDIA GPU available for render offload, switch to hybrid mode.
 
-Reboot after switching so changes take effect.
-
-**Integrated (iGPU only, best battery):**
 ```sh
-sudo hybridcontrol -s integrated
+sudo hybridcontrol --switch hybrid
 ```
-Disables `nvidia-persistenced`, blacklists `nvidia`/`nouveau`/`nova`, and removes the NVIDIA PCI device via udev.
 
-**Hybrid (iGPU + NVIDIA offload):**
-```sh
-sudo hybridcontrol -s hybrid
-```
-Enables `nvidia-persistenced`, `nvidia-drm modeset=1`, and RTD3 runtime power management (`NVreg_DynamicPowerManagement=0x02`) by default.
+**Reboot after a successful switch** to apply the new configuration. To display the configured mode, run `hybridcontrol --query`. The query reads configuration files, so it can show a change before the reboot.
 
-> [!NOTE]
-> If default `hybrid` mode causes issues related to RTD3, try disabling it:
-> ```sh
-> sudo hybridcontrol -s hybrid --no-rtd3
-> ```
+If you need to disable RTD3 while keeping both GPUs available, run `sudo hybridcontrol --switch hybrid --no-rtd3` and reboot. The flag explicitly sets `NVreg_DynamicPowerManagement=0x00`.
 
-`nvidia-current` vs `nvidia` kernel module names (and driver presence) are checked automatically from `modules.dep`.
+If you upgraded from a release that removed NVIDIA audio or USB functions in hybrid mode, reapply hybrid mode and reboot to replace the older rules.
 
-### 3. Reset
+## Diagnostics and recovery
 
-Remove generated config files, restore the original `nvidia-persistenced` enablement when recorded, and rebuild the initramfs:
+Run `hybridcontrol --doctor` to see the configured mode, visible PCI GPUs, NVIDIA driver and power status when available, and the detected initramfs rebuild command. The report runs without root privileges and leaves the system unchanged.
+
+If a switch or reset reports an initramfs rebuild failure, correct the reported error and rerun the same command before rebooting. The files already written and the recovery state are retained for the retry. Add `--verbose` to the switch or reset command to see output from the system tools.
+
+### Reset
+
 ```sh
 sudo hybridcontrol --reset
 ```
 
-Switch and reset preserve unrecognized legacy NVIDIA configuration files and report their paths. If the initramfs rebuild fails, fix the reported error and rerun the same command before rebooting. The changes on disk and the recovery state are retained so you can retry.
+Reset removes generated configuration, restores the original `nvidia-persistenced` enablement when that setting was recorded, and rebuilds the initramfs. Reboot after a successful reset. Switch and reset preserve unrecognized legacy NVIDIA configuration files and report their paths.
 
-## Other options
+### Uninstall
 
-- `--no-rtd3` — disable RTD3 runtime power management in `hybrid` mode.
-- `--verbose` — show full output from `systemctl` and initramfs rebuild commands.
-- `-v`, `-V`, `--version` — print version.
-
-## Tests
+Reset the configuration before removing the binary. If reset fails, resolve the error before proceeding with removal.
 
 ```sh
-cargo test
-cargo clippy --all-targets --all-features -- -D warnings
+sudo hybridcontrol --reset &&
+  sudo rm -- /usr/local/bin/hybridcontrol
 ```
 
-Tests run against temporary directories and a fake command runner, never touching your system.
+Reboot to apply the reset configuration.
 
-## Credits
+## Development
 
-Inspired by the original archived [EnvyControl](https://github.com/bayasdev/envycontrol) project.
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked
+```
+
+The tests use temporary directories and a simulated command runner to isolate them from the host configuration.
+
+## Acknowledgments
+
+hybridcontrol was inspired by [EnvyControl](https://github.com/bayasdev/envycontrol).
 
 ## License
 

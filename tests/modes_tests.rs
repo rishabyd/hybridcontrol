@@ -76,15 +76,22 @@ fn switch_hybrid_enables_rtd3_by_default_and_autodetects_nvidia_current() {
     let modeset = fs::read_to_string(paths.modeset_path()).expect("read modeset");
     assert!(modeset.contains("options nvidia-current-drm modeset=1"));
     assert!(modeset.contains("options nvidia-current \"NVreg_DynamicPowerManagement=0x02\""));
-    assert!(paths.udev_pm_path().exists());
+    let rules = fs::read_to_string(paths.udev_pm_path()).expect("read hybrid PM rules");
+    assert!(rules.contains("ATTR{power/control}=\"auto\""));
+    assert!(!rules.contains("ATTR{remove}"));
     assert!(!paths.blacklist_path().exists());
 }
 
 #[test]
-fn switch_hybrid_no_rtd3_skips_rtd3_and_pm_rule() {
+fn switch_hybrid_no_rtd3_disables_rtd3_for_nvidia_current() {
     let tmp = TempDir::new().expect("tempdir");
     let paths = SystemPaths::new(tmp.path());
     setup_hybrid_machine(&paths);
+    fs::write(
+        paths.lib_modules_dir().join("6.12.0-test/modules.dep"),
+        "updates/dkms/nvidia-current.ko.xz:\n",
+    )
+    .expect("write modules.dep");
     let runner = FakeCommandRunner::default();
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -106,8 +113,8 @@ fn switch_hybrid_no_rtd3_skips_rtd3_and_pm_rule() {
     );
 
     let modeset = fs::read_to_string(paths.modeset_path()).expect("read modeset");
-    assert!(modeset.contains("options nvidia-drm modeset=1"));
-    assert!(!modeset.contains("NVreg_DynamicPowerManagement"));
+    assert!(modeset.contains("options nvidia-current-drm modeset=1"));
+    assert!(modeset.contains("options nvidia-current \"NVreg_DynamicPowerManagement=0x00\""));
     assert!(!paths.udev_pm_path().exists());
 }
 

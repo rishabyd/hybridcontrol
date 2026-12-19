@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::config::{
-    BLACKLIST_CONTENT, GraphicsMode, NvidiaModule, SystemPaths, UDEV_INTEGRATED, UDEV_PM_CONTENT,
-    render_modeset_config,
+    BLACKLIST_CONTENT, GraphicsMode, LEGACY_UDEV_PM_CONTENT, NvidiaModule, SystemPaths,
+    UDEV_INTEGRATED, UDEV_PM_CONTENT, legacy_modeset_without_rtd3, render_modeset_config,
 };
 use crate::gpu::{HybridGpuConfig, HybridGpuError, is_valid_pci_slot, require_hybrid_gpus};
 use crate::system::{
@@ -257,7 +257,13 @@ fn stage_config(
 ) -> io::Result<Vec<FileChange>> {
     let modesets: Vec<_> = [NvidiaModule::Nvidia, NvidiaModule::NvidiaCurrent]
         .into_iter()
-        .flat_map(|module| [true, false].map(|rtd3| render_modeset_config(module, rtd3)))
+        .flat_map(|module| {
+            [
+                render_modeset_config(module, true),
+                render_modeset_config(module, false),
+                legacy_modeset_without_rtd3(module),
+            ]
+        })
         .collect();
     let modeset_templates: Vec<_> = modesets.iter().map(String::as_str).collect();
     let groups: [(_, &[&str], Vec<_>); 4] = [
@@ -276,7 +282,7 @@ fn stage_config(
         ),
         (
             paths.udev_pm_path(),
-            &[UDEV_PM_CONTENT],
+            &[UDEV_PM_CONTENT, LEGACY_UDEV_PM_CONTENT],
             vec![
                 paths.root().join("etc/udev/rules.d/80-nvidia-pm.rules"),
                 paths.legacy_udev_pm_path(),

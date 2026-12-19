@@ -7,6 +7,9 @@ use std::process::ExitCode;
 use clap::{CommandFactory, Parser};
 
 use crate::config::{GraphicsMode, SystemPaths};
+mod doctor;
+
+use self::doctor::write_report;
 use crate::modes::{SwitchOptions, get_current_mode, reset, switch_mode};
 use crate::system::{CommandRunner, StdCommandRunner, find_in_path, is_root};
 
@@ -25,6 +28,10 @@ pub struct Cli {
     /// Query the current graphics mode.
     #[arg(short = 'q', long)]
     pub query: bool,
+
+    /// Show read-only diagnostics for the GPU and boot configuration.
+    #[arg(long, conflicts_with_all = ["query", "switch", "reset", "no_rtd3"])]
+    pub doctor: bool,
 
     /// Switch the graphics mode.
     #[arg(short = 's', long, value_enum, value_name = "MODE")]
@@ -45,7 +52,7 @@ pub struct Cli {
 
 impl Cli {
     const fn has_action(&self) -> bool {
-        self.query || self.switch.is_some() || self.reset
+        self.query || self.doctor || self.switch.is_some() || self.reset
     }
 }
 
@@ -120,6 +127,14 @@ where
 
     if cli.query {
         drop(writeln!(out, "{}", get_current_mode(paths)));
+        return ExitCode::SUCCESS;
+    }
+
+    if cli.doctor {
+        if let Err(error) = write_report(paths, which, out) {
+            drop(writeln!(err, "ERROR: Could not write diagnostics: {error}"));
+            return ExitCode::FAILURE;
+        }
         return ExitCode::SUCCESS;
     }
 
