@@ -2,15 +2,24 @@
 
 Switch between integrated graphics and NVIDIA render offload on Wayland laptops with hybrid GPUs.
 
+## Index
+
+- [Requirements](#requirements)
+- [Install and update](#install-and-update)
+- [Switch graphics modes](#switch-graphics-modes)
+- [Troubleshooting](#troubleshooting)
+- [Reset and uninstall](#reset-and-uninstall)
+- [Development](#development)
+- [Acknowledgments](#acknowledgments)
+- [License](#license)
+
 ## Requirements
 
 - A Wayland desktop running on a systemd-based Linux distribution. The project targets Linux 6.x and newer.
 - An Intel or AMD integrated GPU paired with an NVIDIA discrete GPU.
 - An installed NVIDIA kernel driver from the `nvidia`, `nvidia-open`, or `nvidia-current` package family.
 
-Switching modes and resetting the configuration require root privileges. Queries and diagnostics run as a regular user.
-
-## Installation
+## Install and update
 
 ### Prebuilt release
 
@@ -34,36 +43,28 @@ cargo build --release --locked
 sudo install -m 0755 target/release/hybridcontrol /usr/local/bin/hybridcontrol
 ```
 
-## Usage
+## Switch graphics modes
 
 | Mode | Behavior |
 | --- | --- |
 | `integrated` | Uses the Intel or AMD GPU and removes the NVIDIA GPU from the PCI bus at boot. Display outputs wired to the NVIDIA GPU are unavailable in this mode. |
 | `hybrid` | Keeps both GPUs available for render offload. Enables NVIDIA runtime power management (RTD3) by default and leaves NVIDIA HDMI/DisplayPort audio and USB controller functions available. |
 
-To switch to integrated graphics, run the following command.
+1. Select a mode with `sudo hybridcontrol --switch integrated` or `sudo hybridcontrol --switch hybrid`.
+2. Reboot after the switch succeeds to apply the new configuration.
+3. Run `hybridcontrol --query` to see the configured mode. It reads configuration files and can show the new mode before it takes effect.
 
-```sh
-sudo hybridcontrol --switch integrated
-```
+### Disable RTD3 in hybrid mode
 
-To make the NVIDIA GPU available for render offload, switch to hybrid mode.
+Run `sudo hybridcontrol --switch hybrid --no-rtd3` and reboot. This sets `NVreg_DynamicPowerManagement=0x00` and keeps both GPUs available.
 
-```sh
-sudo hybridcontrol --switch hybrid
-```
+## Troubleshooting
 
-**Reboot after a successful switch** to apply the new configuration. To display the configured mode, run `hybridcontrol --query`. The query reads configuration files, so it can show a change before the reboot.
+- Run `hybridcontrol --doctor` as a regular user for a read-only report of the configured mode, visible PCI GPUs, NVIDIA driver and power status, and the detected initramfs rebuild command.
+- If an initramfs rebuild fails during a switch or reset, resolve the error and rerun the same command before rebooting. Hybridcontrol retains the generated files and recovery state for the retry. Add `--verbose` to see output from the system tools.
+- If you upgraded from a release that removed NVIDIA audio or USB functions in hybrid mode, reapply hybrid mode and reboot to replace the older rules.
 
-If you need to disable RTD3 while keeping both GPUs available, run `sudo hybridcontrol --switch hybrid --no-rtd3` and reboot. The flag explicitly sets `NVreg_DynamicPowerManagement=0x00`.
-
-If you upgraded from a release that removed NVIDIA audio or USB functions in hybrid mode, reapply hybrid mode and reboot to replace the older rules.
-
-## Diagnostics and recovery
-
-Run `hybridcontrol --doctor` to see the configured mode, visible PCI GPUs, NVIDIA driver and power status when available, and the detected initramfs rebuild command. The report runs without root privileges and leaves the system unchanged.
-
-If a switch or reset reports an initramfs rebuild failure, correct the reported error and rerun the same command before rebooting. The files already written and the recovery state are retained for the retry. Add `--verbose` to the switch or reset command to see output from the system tools.
+## Reset and uninstall
 
 ### Reset
 
@@ -71,11 +72,11 @@ If a switch or reset reports an initramfs rebuild failure, correct the reported 
 sudo hybridcontrol --reset
 ```
 
-Reset removes generated configuration, restores the original `nvidia-persistenced` enablement when that setting was recorded, and rebuilds the initramfs. Reboot after a successful reset. Switch and reset preserve unrecognized legacy NVIDIA configuration files and report their paths.
+Reset removes generated configuration, restores the original `nvidia-persistenced` enablement when recorded, and rebuilds the initramfs. Reboot after a successful reset. Switch and reset preserve unrecognized legacy NVIDIA configuration files and report their paths.
 
 ### Uninstall
 
-Reset the configuration before removing the binary. If reset fails, resolve the error before proceeding with removal.
+Reset the configuration before removing the binary.
 
 ```sh
 sudo hybridcontrol --reset &&
