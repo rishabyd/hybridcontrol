@@ -14,24 +14,20 @@ Switching modes and resetting the configuration require root privileges. Queries
 
 ### Prebuilt release
 
-[GitHub Releases](https://github.com/rishabyd/hybridcontrol/releases/latest) provides a statically linked binary for x86-64 Linux. The following commands download the release into a private temporary directory, verify its SHA-256 checksum, and install it to `/usr/local/bin`. Use the same commands to update an existing installation.
+[GitHub Releases](https://github.com/rishabyd/hybridcontrol/releases/latest) provides a statically linked binary for x86-64 Linux. Run the installer to install or update hybridcontrol. It verifies the SHA-256 checksum before installing the binary to `/usr/local/bin`.
 
 ```sh
-(
-  set -eu
-  download_dir=$(mktemp -d /tmp/hybridcontrol.XXXXXXXX)
-  trap 'rm -rf -- "$download_dir"' EXIT
-  cd "$download_dir"
+curl -fsSL https://github.com/rishabyd/hybridcontrol/releases/latest/download/install.sh -o install.sh &&
+  sh install.sh
+```
 
-  release_url=https://github.com/rishabyd/hybridcontrol/releases/latest/download
-  archive=hybridcontrol-x86_64-unknown-linux-musl.tar.gz
+For manual installation, download the archive and its `.sha256` file from the same release. Run the following commands in the download directory.
 
-  curl --fail --silent --show-error --location --remote-name-all \
-    "$release_url/$archive" "$release_url/$archive.sha256"
-  sha256sum --check "$archive.sha256"
-  tar -xzf "$archive" hybridcontrol
+```sh
+archive=hybridcontrol-x86_64-unknown-linux-musl.tar.gz
+sha256sum --check "$archive.sha256" &&
+  tar -xzf "$archive" hybridcontrol &&
   sudo install -m 0755 hybridcontrol /usr/local/bin/hybridcontrol
-)
 ```
 
 ### Build from source
