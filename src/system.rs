@@ -43,11 +43,11 @@ impl CommandRunner for StdCommandRunner {
         };
 
         let mut cmd = Command::new(program);
-        cmd.args(rest);
+        let _ = cmd.args(rest);
         if capture_output {
-            cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+            let _ = cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         } else {
-            cmd.stdout(Stdio::inherit()).stderr(Stdio::inherit());
+            let _ = cmd.stdout(Stdio::inherit()).stderr(Stdio::inherit());
         }
 
         let output = cmd.output()?;
@@ -68,8 +68,8 @@ impl CommandRunner for StdCommandRunner {
 pub fn atomic_write(path: &Path, content: &str, mode: u32) -> io::Result<()> {
     stage_write(path, content.as_bytes(), mode)?
         .persist(path)
-        .map_err(|err| err.error)?;
-    Ok(())
+        .map(drop)
+        .map_err(|err| err.error)
 }
 
 pub(crate) fn stage_write(path: &Path, content: &[u8], mode: u32) -> io::Result<NamedTempFile> {
@@ -164,10 +164,10 @@ pub(crate) fn service_enabled(
                 .filter(|value| !value.is_empty())
                 .or(load)
                 .unwrap_or_default();
-            let _ = writeln!(
+            drop(writeln!(
                 err,
                 "WARNING: Leaving {service} alone (unit state: {description})"
-            );
+            ));
             Ok(None)
         }
         _ => Err(io::Error::other(format!(
@@ -190,19 +190,23 @@ pub fn set_service_enabled(
     match runner.run(&args, !verbose) {
         Ok(output) if output.status == 0 => {
             let verb = if enabled { "enabled" } else { "disabled" };
-            let _ = writeln!(out, "Successfully {verb} {service}");
+            drop(writeln!(out, "Successfully {verb} {service}"));
             true
         }
         Ok(output) => {
-            let _ = writeln!(err, "ERROR: {}", format_command_failure(&args, &output));
+            drop(writeln!(
+                err,
+                "ERROR: {}",
+                format_command_failure(&args, &output)
+            ));
             false
         }
         Err(io_err) => {
-            let _ = writeln!(
+            drop(writeln!(
                 err,
                 "ERROR: failed to execute `{}`: {io_err}",
                 args.join(" ")
-            );
+            ));
             false
         }
     }
@@ -303,20 +307,20 @@ pub fn rebuild_initramfs(
 ) -> bool {
     let base_cmd = detect_initramfs_command(paths);
     if base_cmd.is_empty() {
-        let _ = writeln!(
+        drop(writeln!(
             err,
             "WARNING: Could not detect initramfs generator for this distribution"
-        );
+        ));
         return false;
     }
 
-    if base_cmd[0] == "rpm-ostree" {
-        let _ = writeln!(out, "Rebuilding the initramfs with rpm-ostree...");
+    if base_cmd.first() == Some(&"rpm-ostree") {
+        drop(writeln!(out, "Rebuilding the initramfs with rpm-ostree..."));
     } else {
-        let _ = writeln!(out, "Rebuilding the initramfs...");
+        drop(writeln!(out, "Rebuilding the initramfs..."));
     }
 
-    let mut command = Vec::with_capacity(base_cmd.len() + 5);
+    let mut command = Vec::new();
     if which("systemd-inhibit") {
         command.extend([
             "systemd-inhibit",
@@ -330,19 +334,23 @@ pub fn rebuild_initramfs(
 
     match runner.run(&command, !verbose) {
         Ok(output) if output.status == 0 => {
-            let _ = writeln!(out, "Successfully rebuilt the initramfs!");
+            drop(writeln!(out, "Successfully rebuilt the initramfs!"));
             true
         }
         Ok(output) => {
-            let _ = writeln!(err, "ERROR: {}", format_command_failure(&command, &output));
+            drop(writeln!(
+                err,
+                "ERROR: {}",
+                format_command_failure(&command, &output)
+            ));
             false
         }
         Err(io_err) => {
-            let _ = writeln!(
+            drop(writeln!(
                 err,
                 "ERROR: failed to execute `{}`: {io_err}",
                 command.join(" ")
-            );
+            ));
             false
         }
     }

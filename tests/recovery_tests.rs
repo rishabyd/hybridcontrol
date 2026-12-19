@@ -144,7 +144,7 @@ fn rebuild_failures_leave_retryable_state_without_reporting_success() {
             );
             assert!(!String::from_utf8_lossy(&machine.stdout).contains("Please reboot"));
             assert!(machine.paths.state_file_path().exists());
-            let switching = args[0] == "-s";
+            let switching = args.starts_with(&["-s"]);
             assert_eq!(machine.paths.modeset_path().exists(), switching);
             assert_eq!(machine.enabled.get(), switching);
             machine.failure.set(Failure::None);
@@ -245,10 +245,10 @@ fn absent_and_non_toggleable_services_are_skipped() {
 #[test]
 fn reset_leaves_service_alone_with_legacy_state() {
     let mut machine = Machine::new(true);
-    machine.write(
+    drop(machine.write(
         "var/cache/hybridcontrol/state.json",
         r#"{"nvidia_gpu_pci_slot":"0000:01:00.0"}"#,
-    );
+    ));
     assert_eq!(machine.run_cli(&["--reset"]), ExitCode::SUCCESS);
     assert!(machine.enabled.get());
     assert!(machine.diagnostics().contains("No original"));
@@ -291,7 +291,7 @@ fn failed_install_rolls_back_earlier_replacements() {
     let mut machine = Machine::new(false);
     assert_eq!(machine.run_cli(&["-s", "hybrid"]), ExitCode::SUCCESS);
     let blocked = machine.paths.udev_integrated_path();
-    machine.block_install.replace(Some(blocked.clone()));
+    drop(machine.block_install.replace(Some(blocked.clone())));
     assert_eq!(machine.run_cli(&["-s", "integrated"]), ExitCode::FAILURE);
     assert!(blocked.is_dir());
     assert!(!machine.paths.blacklist_path().exists());

@@ -19,16 +19,18 @@ fn switch_integrated_writes_blacklist_and_udev() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    switch_mode(
-        GraphicsMode::Integrated,
-        SwitchOptions::default(),
-        &paths,
-        &runner,
-        &|binary| binary == "mkinitcpio",
-        &mut out,
-        &mut err,
-    )
-    .expect("switch integrated");
+    drop(
+        switch_mode(
+            GraphicsMode::Integrated,
+            SwitchOptions::default(),
+            &paths,
+            &runner,
+            &|binary| binary == "mkinitcpio",
+            &mut out,
+            &mut err,
+        )
+        .expect("switch integrated"),
+    );
 
     assert_eq!(get_current_mode(&paths), GraphicsMode::Integrated);
     let blacklist = fs::read_to_string(paths.blacklist_path()).expect("read blacklist");
@@ -57,16 +59,18 @@ fn switch_hybrid_enables_rtd3_by_default_and_autodetects_nvidia_current() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    switch_mode(
-        GraphicsMode::Hybrid,
-        SwitchOptions::default(),
-        &paths,
-        &runner,
-        &|binary| binary == "mkinitcpio",
-        &mut out,
-        &mut err,
-    )
-    .expect("switch hybrid");
+    drop(
+        switch_mode(
+            GraphicsMode::Hybrid,
+            SwitchOptions::default(),
+            &paths,
+            &runner,
+            &|binary| binary == "mkinitcpio",
+            &mut out,
+            &mut err,
+        )
+        .expect("switch hybrid"),
+    );
 
     assert_eq!(get_current_mode(&paths), GraphicsMode::Hybrid);
     let modeset = fs::read_to_string(paths.modeset_path()).expect("read modeset");
@@ -85,19 +89,21 @@ fn switch_hybrid_no_rtd3_skips_rtd3_and_pm_rule() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    switch_mode(
-        GraphicsMode::Hybrid,
-        SwitchOptions {
-            rtd3: false,
-            verbose: false,
-        },
-        &paths,
-        &runner,
-        &|binary| binary == "mkinitcpio",
-        &mut out,
-        &mut err,
-    )
-    .expect("switch hybrid without rtd3");
+    drop(
+        switch_mode(
+            GraphicsMode::Hybrid,
+            SwitchOptions {
+                rtd3: false,
+                verbose: false,
+            },
+            &paths,
+            &runner,
+            &|binary| binary == "mkinitcpio",
+            &mut out,
+            &mut err,
+        )
+        .expect("switch hybrid without rtd3"),
+    );
 
     let modeset = fs::read_to_string(paths.modeset_path()).expect("read modeset");
     assert!(modeset.contains("options nvidia-drm modeset=1"));
@@ -114,30 +120,34 @@ fn switch_back_from_integrated_uses_cached_slot() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    switch_mode(
-        GraphicsMode::Integrated,
-        SwitchOptions::default(),
-        &paths,
-        &runner,
-        &|binary| binary == "mkinitcpio",
-        &mut out,
-        &mut err,
-    )
-    .expect("switch integrated");
+    drop(
+        switch_mode(
+            GraphicsMode::Integrated,
+            SwitchOptions::default(),
+            &paths,
+            &runner,
+            &|binary| binary == "mkinitcpio",
+            &mut out,
+            &mut err,
+        )
+        .expect("switch integrated"),
+    );
 
     // Simulate udev having removed the NVIDIA PCI device.
     fs::remove_dir_all(paths.pci_devices_dir().join("0000:01:00.0")).expect("remove nvidia dir");
 
-    switch_mode(
-        GraphicsMode::Hybrid,
-        SwitchOptions::default(),
-        &paths,
-        &runner,
-        &|binary| binary == "mkinitcpio",
-        &mut out,
-        &mut err,
-    )
-    .expect("switch hybrid from integrated");
+    drop(
+        switch_mode(
+            GraphicsMode::Hybrid,
+            SwitchOptions::default(),
+            &paths,
+            &runner,
+            &|binary| binary == "mkinitcpio",
+            &mut out,
+            &mut err,
+        )
+        .expect("switch hybrid from integrated"),
+    );
     assert_eq!(get_current_mode(&paths), GraphicsMode::Hybrid);
 }
 
@@ -177,16 +187,18 @@ fn reset_and_missing_state_delete_are_safe() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    switch_mode(
-        GraphicsMode::Integrated,
-        SwitchOptions::default(),
-        &paths,
-        &runner,
-        &|binary| binary == "mkinitcpio",
-        &mut out,
-        &mut err,
-    )
-    .expect("switch integrated");
+    drop(
+        switch_mode(
+            GraphicsMode::Integrated,
+            SwitchOptions::default(),
+            &paths,
+            &runner,
+            &|binary| binary == "mkinitcpio",
+            &mut out,
+            &mut err,
+        )
+        .expect("switch integrated"),
+    );
 
     reset(
         &paths,
@@ -266,16 +278,18 @@ fn switch_hybrid_warns_and_assumes_nvidia_when_driver_status_unknown() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    switch_mode(
-        GraphicsMode::Hybrid,
-        SwitchOptions::default(),
-        &paths,
-        &runner,
-        &|binary| binary == "mkinitcpio",
-        &mut out,
-        &mut err,
-    )
-    .expect("switch hybrid with unknown driver status");
+    drop(
+        switch_mode(
+            GraphicsMode::Hybrid,
+            SwitchOptions::default(),
+            &paths,
+            &runner,
+            &|binary| binary == "mkinitcpio",
+            &mut out,
+            &mut err,
+        )
+        .expect("switch hybrid with unknown driver status"),
+    );
 
     assert!(
         String::from_utf8_lossy(&err)

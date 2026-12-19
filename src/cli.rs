@@ -13,7 +13,10 @@ use crate::system::{CommandRunner, StdCommandRunner, find_in_path, is_root};
 /// Wayland-only GPU mode switcher for hybrid Intel/AMD + NVIDIA Linux laptops.
 #[derive(Debug, Parser)]
 #[command(name = "hybridcontrol", version, about, disable_version_flag = true)]
-#[allow(clippy::struct_excessive_bools)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent flags mirror the command-line interface"
+)]
 pub struct Cli {
     /// Print version.
     #[arg(short = 'v', short_alias = 'V', long, action = clap::ArgAction::Version)]
@@ -50,7 +53,10 @@ fn require_root(check_root: &dyn Fn() -> bool, err: &mut dyn Write) -> bool {
     if check_root() {
         return true;
     }
-    let _ = writeln!(err, "ERROR: This operation requires root privileges");
+    drop(writeln!(
+        err,
+        "ERROR: This operation requires root privileges"
+    ));
     false
 }
 
@@ -88,7 +94,7 @@ where
     let raw_args: Vec<OsString> = args.into_iter().map(Into::into).collect();
     if raw_args.len() <= 1 {
         let mut cmd = Cli::command();
-        let _ = writeln!(out, "{}", cmd.render_help());
+        drop(writeln!(out, "{}", cmd.render_help()));
         return ExitCode::FAILURE;
     }
 
@@ -97,7 +103,7 @@ where
         Err(parse_err) => {
             let exit_code = parse_err.exit_code();
             let target: &mut dyn Write = if exit_code == 0 { out } else { err };
-            let _ = write!(target, "{parse_err}");
+            drop(write!(target, "{parse_err}"));
             return if exit_code == 0 {
                 ExitCode::SUCCESS
             } else {
@@ -108,12 +114,12 @@ where
 
     if !cli.has_action() {
         let mut cmd = Cli::command();
-        let _ = writeln!(out, "{}", cmd.render_help());
+        drop(writeln!(out, "{}", cmd.render_help()));
         return ExitCode::FAILURE;
     }
 
     if cli.query {
-        let _ = writeln!(out, "{}", get_current_mode(paths));
+        drop(writeln!(out, "{}", get_current_mode(paths)));
         return ExitCode::SUCCESS;
     }
 
@@ -126,7 +132,7 @@ where
             verbose: cli.verbose,
         };
         if let Err(mode_err) = switch_mode(mode, options, paths, runner, which, out, err) {
-            let _ = writeln!(err, "ERROR: {mode_err}");
+            drop(writeln!(err, "ERROR: {mode_err}"));
             return ExitCode::FAILURE;
         }
         return ExitCode::SUCCESS;
@@ -137,7 +143,7 @@ where
             return ExitCode::FAILURE;
         }
         if let Err(io_err) = reset(paths, runner, which, cli.verbose, out, err) {
-            let _ = writeln!(err, "ERROR: {io_err}");
+            drop(writeln!(err, "ERROR: {io_err}"));
             return ExitCode::FAILURE;
         }
         return ExitCode::SUCCESS;

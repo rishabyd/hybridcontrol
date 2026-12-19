@@ -23,13 +23,21 @@ thiserror = "2"
 strip = true
 lto = true
 codegen-units = 1
+overflow-checks = true
 
 [lints.rust]
 unsafe_code = "forbid"
 warnings = "deny"
+future_incompatible = { level = "deny", priority = -1 }
 missing_debug_implementations = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
+let_underscore_drop = "deny"
+redundant_lifetimes = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unit_bindings = "deny"
 unreachable_pub = "deny"
+unused_results = "deny"
 unused_qualifications = "deny"
 dead_code = "deny"
 
@@ -44,3 +52,14 @@ todo = "deny"
 unimplemented = "deny"
 dbg_macro = "deny"
 exit = "deny"
+arithmetic_side_effects = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+get_unwrap = "deny"
+let_underscore_must_use = "deny"
+unwrap_in_result = "deny"
+panic_in_result_fn = "deny"
+mem_forget = "deny"
+lossy_float_literal = "deny"
+as_conversions = "deny"
+allow_attributes_without_reason = "deny"

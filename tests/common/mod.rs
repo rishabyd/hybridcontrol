@@ -1,9 +1,12 @@
-#![allow(dead_code, clippy::expect_used, unreachable_pub)]
+#![allow(
+    dead_code,
+    unreachable_pub,
+    reason = "Each integration test crate uses a subset of these fixtures"
+)]
 
 use std::cell::RefCell;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
 
 use hybridcontrol::config::SystemPaths;
 use hybridcontrol::gpu::{VENDOR_INTEL, VENDOR_NVIDIA};
@@ -56,12 +59,11 @@ impl CommandRunner for FakeCommandRunner {
     }
 }
 
-pub fn add_pci_device(paths: &SystemPaths, slot: &str, vendor: &str, pci_class: &str) -> PathBuf {
+pub fn add_pci_device(paths: &SystemPaths, slot: &str, vendor: &str, pci_class: &str) {
     let device_dir = paths.pci_devices_dir().join(slot);
     fs::create_dir_all(&device_dir).expect("create fake PCI dir");
     fs::write(device_dir.join("vendor"), format!("{vendor}\n")).expect("write vendor");
     fs::write(device_dir.join("class"), format!("{pci_class}\n")).expect("write class");
-    device_dir
 }
 
 pub fn setup_hybrid_machine(paths: &SystemPaths) {

@@ -119,7 +119,7 @@ pub fn delete_state(paths: &SystemPaths) -> io::Result<bool> {
     let state_path = paths.state_file_path();
     let removed = remove_file(&state_path)?;
     if let Some(parent) = state_path.parent() {
-        let _ = fs::remove_dir(parent);
+        drop(fs::remove_dir(parent));
     }
     Ok(removed)
 }
@@ -322,11 +322,11 @@ fn stage_config(
                     }
                 }
                 Ok(Some(_)) | Err(_) => {
-                    let _ = writeln!(
+                    drop(writeln!(
                         err,
                         "WARNING: Preserving unrecognized legacy file {}",
                         legacy.display()
-                    );
+                    ));
                 }
             }
         }
@@ -358,15 +358,15 @@ impl Operation<'_> {
 
     fn apply(
         &mut self,
-        mut changes: Vec<FileChange>,
+        changes: Vec<FileChange>,
         service: Option<(bool, bool)>,
     ) -> Result<(), ModeError> {
-        let mut applied = 0;
+        let mut applied = Vec::with_capacity(changes.len());
         let mut service_attempted = None;
         let result = (|| {
-            for change in &mut changes {
+            for mut change in changes {
                 FileChange::install(&change.path, change.replacement.take())?;
-                applied += 1;
+                applied.push(change);
             }
             if let Some((previous, desired)) = service {
                 service_attempted = Some(previous);
@@ -382,18 +382,21 @@ impl Operation<'_> {
             let service_restored =
                 service_attempted.is_none_or(|previous| self.set_service(previous));
             if !service_restored {
-                let _ = writeln!(
+                drop(writeln!(
                     self.err,
                     "ERROR: Rollback could not restore {NVIDIA_PERSISTENCED_SERVICE}"
-                );
+                ));
             }
             let state_path = self.paths.state_file_path();
-            for change in changes.into_iter().take(applied).rev() {
+            for change in applied.into_iter().rev() {
                 if !service_restored && change.path == state_path {
                     continue;
                 }
                 if let Err(rollback_error) = FileChange::install(&change.path, change.previous) {
-                    let _ = writeln!(self.err, "ERROR: Rollback failed: {rollback_error}");
+                    drop(writeln!(
+                        self.err,
+                        "ERROR: Rollback failed: {rollback_error}"
+                    ));
                 }
             }
             return Err(error.into());
@@ -436,10 +439,10 @@ pub fn switch_mode(
         NvidiaDriverStatus::Installed(module) => module,
         NvidiaDriverStatus::Missing => return Err(ModeError::MissingNvidiaDriver),
         NvidiaDriverStatus::Unknown => {
-            let _ = writeln!(
+            drop(writeln!(
                 err,
                 "WARNING: Could not verify the installed NVIDIA driver; assuming nvidia."
-            );
+            ));
             NvidiaModule::Nvidia
         }
     };
@@ -471,13 +474,13 @@ pub fn switch_mode(
     let previous = read_regular_file(&state_path)?;
     changes.extend(FileChange::stage(state_path, previous, Some(&state))?);
 
-    let _ = writeln!(out, "Switching to {mode} mode");
+    drop(writeln!(out, "Switching to {mode} mode"));
     if mode == GraphicsMode::Hybrid {
         let rtd3_display = if options.rtd3 { "enabled" } else { "disabled" };
-        let _ = writeln!(
+        drop(writeln!(
             out,
             "PCI-Express Runtime D3 (RTD3) Power Management: {rtd3_display}"
-        );
+        ));
     }
     Operation {
         paths,
@@ -489,11 +492,11 @@ pub fn switch_mode(
     }
     .apply(changes, service)?;
 
-    let _ = writeln!(out, "Operation completed successfully");
-    let _ = writeln!(
+    drop(writeln!(out, "Operation completed successfully"));
+    drop(writeln!(
         out,
         "Please reboot your computer for changes to take effect!"
-    );
+    ));
     Ok(gpu_config)
 }
 
@@ -522,10 +525,10 @@ pub fn reset(
             .map(|current| (current, desired))
     } else {
         if state.is_some() || !changes.is_empty() {
-            let _ = writeln!(
+            drop(writeln!(
                 err,
                 "WARNING: No original {NVIDIA_PERSISTENCED_SERVICE} setting was recorded. Leaving it unchanged."
-            );
+            ));
         }
         None
     };
@@ -538,11 +541,11 @@ pub fn reset(
         err,
     }
     .apply(changes, service)?;
-    delete_state(paths).map_err(|error| {
+    let _ = delete_state(paths).map_err(|error| {
         io::Error::other(format!(
             "Initramfs rebuilt, but state cleanup failed: {error}. Rerun --reset to finish."
         ))
     })?;
-    let _ = writeln!(out, "Operation completed successfully");
+    drop(writeln!(out, "Operation completed successfully"));
     Ok(())
 }

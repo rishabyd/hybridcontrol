@@ -121,26 +121,32 @@ pub fn detect_gpus(paths: &SystemPaths) -> Vec<GpuInfo> {
 /// Check whether `slot` matches standard PCI slot notation (e.g. `0000:01:00.0` or `01:00.0`).
 #[must_use]
 pub fn is_valid_pci_slot(slot: &str) -> bool {
-    let bytes = slot.as_bytes();
-    let is_hex2 = |slice: &[u8]| slice.len() == 2 && slice.iter().all(u8::is_ascii_hexdigit);
-
-    let rest = if bytes.len() == 12 {
-        if bytes[4] != b':' || !bytes[..4].iter().all(u8::is_ascii_hexdigit) {
-            return false;
+    let address = match slot.as_bytes() {
+        [first, second, third, fourth, b':', address @ ..]
+            if [first, second, third, fourth]
+                .into_iter()
+                .all(u8::is_ascii_hexdigit) =>
+        {
+            address
         }
-        &bytes[5..]
-    } else if bytes.len() == 7 {
-        bytes
-    } else {
+        address => address,
+    };
+    let [
+        bus_high,
+        bus_low,
+        b':',
+        device_high,
+        device_low,
+        b'.',
+        function,
+    ] = address
+    else {
         return false;
     };
-
-    // Expect `BB:DD.F` where F is 0..=7.
-    is_hex2(&rest[0..2])
-        && rest[2] == b':'
-        && is_hex2(&rest[3..5])
-        && rest[5] == b'.'
-        && (b'0'..=b'7').contains(&rest[6])
+    [bus_high, bus_low, device_high, device_low]
+        .into_iter()
+        .all(u8::is_ascii_hexdigit)
+        && (b'0'..=b'7').contains(function)
 }
 
 /// Validate that the machine has both an Intel/AMD iGPU and an NVIDIA dGPU.

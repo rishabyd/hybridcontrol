@@ -63,7 +63,7 @@ fn set_service_enabled_invokes_systemctl() {
 fn detect_initramfs_commands_for_distros() {
     let tmp = TempDir::new().expect("tempdir");
     let paths = SystemPaths::new(tmp.path());
-    assert_eq!(detect_initramfs_command(&paths), [] as [&str; 0]);
+    assert_eq!(detect_initramfs_command(&paths), Vec::<&str>::new());
 
     let arch = paths.arch_release();
     fs::create_dir_all(arch.parent().expect("parent")).expect("mkdir");
