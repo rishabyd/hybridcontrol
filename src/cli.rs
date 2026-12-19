@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use clap::{CommandFactory, Parser};
+use clap::{ArgGroup, CommandFactory, Parser};
 
 use crate::config::{GraphicsMode, SystemPaths};
 mod doctor;
@@ -16,6 +16,7 @@ use crate::system::{CommandRunner, StdCommandRunner, find_in_path, is_root};
 /// Wayland-only GPU mode switcher for hybrid Intel/AMD + NVIDIA Linux laptops.
 #[derive(Debug, Parser)]
 #[command(name = "hybridcontrol", version, about, disable_version_flag = true)]
+#[command(group(ArgGroup::new("action").args(["query", "doctor", "switch", "reset"])))]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Independent flags mirror the command-line interface"
@@ -30,7 +31,7 @@ pub struct Cli {
     pub query: bool,
 
     /// Show read-only diagnostics for the GPU and boot configuration.
-    #[arg(long, conflicts_with_all = ["query", "switch", "reset", "no_rtd3"])]
+    #[arg(long)]
     pub doctor: bool,
 
     /// Switch the graphics mode.
@@ -118,6 +119,11 @@ where
             };
         }
     };
+
+    if cli.no_rtd3 && cli.switch != Some(GraphicsMode::Hybrid) {
+        drop(writeln!(err, "error: --no-rtd3 requires --switch hybrid"));
+        return ExitCode::from(2);
+    }
 
     if !cli.has_action() {
         let mut cmd = Cli::command();

@@ -45,7 +45,7 @@ fn removed_flags_and_nvidia_mode_are_rejected() {
 }
 
 #[test]
-fn version_flags_output_0_3_0() {
+fn version_flags_output_0_3_1() {
     for flag in ["-v", "-V", "--version"] {
         let tmp = TempDir::new().expect("tempdir");
         let paths = SystemPaths::new(tmp.path());
@@ -63,7 +63,7 @@ fn version_flags_output_0_3_0() {
             &mut err,
         );
         assert_eq!(code, ExitCode::SUCCESS);
-        assert_eq!(String::from_utf8_lossy(&out).trim(), "hybridcontrol 0.3.0");
+        assert_eq!(String::from_utf8_lossy(&out).trim(), "hybridcontrol 0.3.1");
     }
 }
 
@@ -304,7 +304,7 @@ fn doctor_distinguishes_cached_nvidia_and_reports_missing_generator_executable()
 }
 
 #[test]
-fn doctor_rejects_other_actions_before_any_changes() {
+fn conflicting_actions_are_rejected_before_any_changes() {
     let tmp = TempDir::new().expect("tempdir");
     let paths = SystemPaths::new(tmp.path());
     let runner = FakeCommandRunner::default();
@@ -312,6 +312,9 @@ fn doctor_rejects_other_actions_before_any_changes() {
         vec!["hybridcontrol", "--doctor", "--switch", "hybrid"],
         vec!["hybridcontrol", "--reset", "--doctor"],
         vec!["hybridcontrol", "--doctor", "--query"],
+        vec!["hybridcontrol", "--query", "--switch", "integrated"],
+        vec!["hybridcontrol", "--query", "--reset"],
+        vec!["hybridcontrol", "--switch", "hybrid", "--reset"],
     ] {
         assert_eq!(
             run_with(
@@ -324,6 +327,41 @@ fn doctor_rejects_other_actions_before_any_changes() {
                 &mut Vec::new(),
             ),
             ExitCode::from(2)
+        );
+    }
+    assert!(runner.calls.borrow().is_empty());
+    assert!(!paths.root().join("run").exists());
+}
+
+#[test]
+fn no_rtd3_requires_switching_to_hybrid() {
+    let tmp = TempDir::new().expect("tempdir");
+    let paths = SystemPaths::new(tmp.path());
+    let runner = FakeCommandRunner::default();
+    for args in [
+        vec!["hybridcontrol", "--no-rtd3"],
+        vec!["hybridcontrol", "--query", "--no-rtd3"],
+        vec!["hybridcontrol", "--doctor", "--no-rtd3"],
+        vec!["hybridcontrol", "--reset", "--no-rtd3"],
+        vec!["hybridcontrol", "--switch", "integrated", "--no-rtd3"],
+    ] {
+        let mut err = Vec::new();
+        assert_eq!(
+            run_with(
+                args,
+                &paths,
+                &runner,
+                &|_| false,
+                &|| false,
+                &mut Vec::new(),
+                &mut err,
+            ),
+            ExitCode::from(2)
+        );
+        let message = String::from_utf8_lossy(&err);
+        assert!(
+            message.contains("--no-rtd3 requires --switch hybrid"),
+            "{message}"
         );
     }
     assert!(runner.calls.borrow().is_empty());
