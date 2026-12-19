@@ -1,0 +1,69 @@
+# hybridcontrol
+
+Wayland-only GPU mode switcher for hybrid Linux laptops (Intel/AMD iGPU + NVIDIA dGPU). Single-GPU systems are rejected.
+
+## Build
+
+```sh
+cargo build --release
+sudo install -m 755 target/release/hybridcontrol /usr/local/bin/hybridcontrol
+```
+
+## Usage
+
+### 1. Check current mode
+
+```sh
+hybridcontrol -q
+```
+
+### 2. Switch modes
+
+Reboot after switching so changes take effect.
+
+**Integrated (iGPU only, best battery):**
+```sh
+sudo hybridcontrol -s integrated
+```
+Disables `nvidia-persistenced`, blacklists `nvidia`/`nouveau`/`nova`, and removes the NVIDIA PCI device via udev.
+
+**Hybrid (iGPU + NVIDIA offload):**
+```sh
+sudo hybridcontrol -s hybrid
+```
+Enables `nvidia-persistenced`, `nvidia-drm modeset=1`, and RTD3 runtime power management (`NVreg_DynamicPowerManagement=0x02`) by default. Pass `--no-rtd3` if your laptop has RTD3 issues:
+```sh
+sudo hybridcontrol -s hybrid --no-rtd3
+```
+
+`nvidia-current` vs `nvidia` kernel module names are auto-detected from `modules.dep`.
+
+### 3. Reset
+
+Remove generated config files and state, then rebuild the initramfs:
+```sh
+sudo hybridcontrol --reset
+```
+
+## Other options
+
+- `--no-rtd3` — disable RTD3 runtime power management in `hybrid` mode.
+- `--verbose` — show full output from `systemctl` and initramfs rebuild commands.
+- `-v`, `-V`, `--version` — print version.
+
+## Tests
+
+```sh
+cargo test
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+Tests run against temporary directories and a fake command runner, never touching your system.
+
+## Credits
+
+Inspired by the original archived [EnvyControl](https://github.com/bayasdev/envycontrol) project.
+
+## License
+
+[GPL-3.0-only](LICENSE)
