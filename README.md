@@ -14,7 +14,7 @@ Switching modes and resetting the configuration require root privileges. Queries
 
 ### Prebuilt release
 
-[GitHub Releases](https://github.com/rishabyd/hybridcontrol/releases/latest) provides a statically linked binary for x86-64 Linux. Run the installer to install or update hybridcontrol. It verifies the SHA-256 checksum before installing the binary to `/usr/local/bin`.
+[GitHub Releases](https://github.com/rishabyd/hybridcontrol/releases/latest) provides a statically linked binary for x86-64 Linux. The installer verifies the SHA-256 checksum before installing the binary to `/usr/local/bin`.
 
 [Review the installer source](install.sh) before running it. To inspect the exact release script, download it and review the file before running `sh install.sh`.
 
@@ -22,6 +22,8 @@ Switching modes and resetting the configuration require root privileges. Queries
 curl -fsSL https://github.com/rishabyd/hybridcontrol/releases/latest/download/install.sh -o install.sh &&
   sh install.sh
 ```
+
+To update, rerun the installer.
 
 ### Build from source
 
